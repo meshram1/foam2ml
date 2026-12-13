@@ -166,29 +166,36 @@ def to_graph(
     # --- edges ------------------------------------------------------------------------------
     n_int = mesh.n_internal_faces
     src, dst = mesh.owner[:n_int], mesh.neighbour
-    d = pos[dst] - pos[src]
-    dist = np.linalg.norm(d, axis=1, keepdims=True)
-    area_vec = mesh.face_areas[:n_int][:, axes]            # in 2D the in-plane part carries the whole area
-    area = np.linalg.norm(mesh.face_areas[:n_int], axis=1, keepdims=True) / depth
-    unit_n = area_vec / np.maximum(np.linalg.norm(area_vec, axis=1, keepdims=True), 1e-300)
-
-    edge_attr = np.hstack([d, dist, area, unit_n])
+    n_edges = 2 * n_int if bidirectional else n_int
+    k = len(axes)
+    area_vec = mesh.face_areas[:n_int]
+    # Filled in place: edge_attr is the largest array here, so stacking copies of it would double the peak memory.
+    edge_attr = np.empty((n_edges, 2 * k + 2))
+    forward = edge_attr[:n_int]
+    forward[:, :k] = pos[dst]
+    forward[:, :k] -= pos[src]
+    forward[:, k] = np.linalg.norm(forward[:, :k], axis=1)
+    forward[:, k + 1] = np.linalg.norm(area_vec, axis=1) / depth
+    normals = forward[:, k + 2:]
+    normals[:] = area_vec[:, axes]         # in 2D the in-plane part carries the whole area
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-300)
     edge_names = ([f"d{_AXES[a]}" for a in axes] + ["dist", "length" if normal is not None else "area"]
                   + [f"n_{_AXES[a]}" for a in axes])
-    edge_index = np.stack([src, dst])
+
+    edge_index = np.empty((2, n_edges), dtype=np.int64)
+    edge_index[:, :n_int] = src, dst
     if bidirectional:
-        k = len(axes)
-        flipped = edge_attr.copy()
-        flipped[:, :k] *= -1          # displacement reverses
-        flipped[:, k + 2:] *= -1      # so does the face normal; distance and area don't
-        edge_attr = np.vstack([edge_attr, flipped])
-        edge_index = np.hstack([edge_index, edge_index[::-1]])
+        backward = edge_attr[n_int:]
+        backward[:] = forward
+        backward[:, :k] *= -1          # displacement reverses
+        backward[:, k + 2:] *= -1      # so does the face normal; distance and area don't
+        edge_index[:, n_int:] = dst, src
 
     return Graph(
         pos=pos,
         x=np.hstack(x_cols),
         y=np.hstack(y_cols) if y_cols else np.empty((mesh.n_cells, 0)),
-        edge_index=edge_index.astype(np.int64),
+        edge_index=edge_index,
         edge_attr=edge_attr,
         x_names=x_names, y_names=y_names, edge_names=edge_names,
         params=dict(params or {}),

@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use foam2ml in your work, please cite it like this."
+title: foam2ml
+type: software
+authors:
+  - family-names: Meshram
+    given-names: Aditya Kumar
+repository-code: "https://github.com/meshram1/foam2ml"
+license: Apache-2.0
+version: 0.1.0

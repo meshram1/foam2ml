@@ -29,7 +29,10 @@ class Case:
     def __init__(self, path: str | Path):
         self.path = Path(path)
         if not (self.path / "constant" / "polyMesh").is_dir():
-            raise FileNotFoundError(f"{self.path} is not an OpenFOAM case (no constant/polyMesh)")
+            hint = ""
+            if (self.path / "processor0").is_dir():
+                hint = "; this looks like a decomposed case, so run reconstructParMesh and reconstructPar first"
+            raise FileNotFoundError(f"{self.path} is not an OpenFOAM case (no constant/polyMesh){hint}")
 
     @cached_property
     def mesh(self) -> Mesh:
@@ -49,7 +52,8 @@ class Case:
 
     def field_names(self, time: str | None = None) -> list[str]:
         d = self.path / (time or self.latest_time)
-        return sorted(f.name for f in d.iterdir() if f.is_file() and not f.name.startswith("."))
+        return sorted(f.name[:-3] if f.name.endswith(".gz") else f.name
+                      for f in d.iterdir() if f.is_file() and not f.name.startswith("."))
 
     def read(self, name: str, time: str | None = None) -> FieldData:
         """Full field definition, including boundary patches."""

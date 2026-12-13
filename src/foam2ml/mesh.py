@@ -14,8 +14,8 @@ import numpy as np
 
 from .parsing import FoamFormatError, Patch, read_boundary, read_faces, read_labels, read_points
 
-_ROOT_VSMALL = 1e-150
 _VSMALL = 1e-300
+_FACE_CHUNK = 20_000   # faces per geometry batch: bounds the temporary arrays, which are many times the result
 
 
 @dataclass(eq=False)
@@ -120,12 +120,14 @@ class Mesh:
 
     # ---- geometry (OpenFOAM primitiveMesh algorithms) -----------------------------------------
     def _face_groups(self):
-        """Yield (face_indices, point_ids of shape (m, k)) for each distinct face size k."""
+        """Yield (face_indices, point_ids of shape (m, k)) in batches of faces that share a size k."""
         sizes = np.diff(self.face_offsets)
         for k in np.unique(sizes):
-            faces = np.nonzero(sizes == k)[0]
-            idx = self.face_offsets[faces][:, None] + np.arange(k)
-            yield faces, self.face_points[idx]
+            same_size = np.nonzero(sizes == k)[0]
+            for start in range(0, len(same_size), _FACE_CHUNK):
+                faces = same_size[start:start + _FACE_CHUNK]
+                idx = self.face_offsets[faces][:, None] + np.arange(k)
+                yield faces, self.face_points[idx]
 
     @cached_property
     def _face_geometry(self) -> tuple[np.ndarray, np.ndarray]:
@@ -141,13 +143,17 @@ class Mesh:
             f_est = p.mean(axis=1, keepdims=True)     # point-average estimate, (m, 1, 3)
             nxt = np.roll(p, -1, axis=1)
             n = np.cross(nxt - p, f_est - p)          # 2x triangle area vectors, (m, k, 3)
-            a = np.linalg.norm(n, axis=2)             # (m, k)
+            sum_n = n.sum(axis=1)                     # (m, 3)
+            unit = sum_n / np.maximum(np.linalg.norm(sum_n, axis=1, keepdims=True), _VSMALL)
+            # Weight by each triangle's area projected on the face normal, not its magnitude: on a
+            # warped face only the former is independent of the estimate (and is what OpenFOAM does).
+            a = np.einsum("mkj,mj->mk", n, unit)      # (m, k)
             c = p + nxt + f_est                       # 3x triangle centroids
             sum_a = a.sum(axis=1)
-            ok = sum_a >= _ROOT_VSMALL
-            centres[faces] = np.where(ok[:, None], (a[..., None] * c).sum(axis=1) / (3 * np.maximum(sum_a, _ROOT_VSMALL))[:, None],
+            ok = sum_a > _VSMALL
+            centres[faces] = np.where(ok[:, None], (a[..., None] * c).sum(axis=1) / (3 * np.where(ok, sum_a, 1.0))[:, None],
                                       f_est[:, 0])
-            areas[faces] = np.where(ok[:, None], 0.5 * n.sum(axis=1), 0.0)
+            areas[faces] = 0.5 * sum_n
         return centres, areas
 
     @property

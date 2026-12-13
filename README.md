@@ -2,10 +2,14 @@
 
 Turn OpenFOAM cases into machine-learning data: graphs for GNNs, grids for neural operators (FNOs).
 
+It reads OpenFOAM's ASCII, binary and gzipped files directly, with no OpenFOAM install needed. Mesh geometry matches OpenFOAM 10's own output to rounding error, including on a 185k-cell `snappyHexMesh` mesh.
+
+**[Documentation](https://meshram1.github.io/foam2ml/)** | **[Tutorial on Colab](https://colab.research.google.com/github/meshram1/foam2ml/blob/main/examples/airfoil_tutorial.ipynb)**: train a GNN and an FNO on real `simpleFoam` results
+
 ## Install
 
 ```bash
-pip install git+https://github.com/meshram1/foam2ml
+pip install foam2ml
 ```
 
 Needs Python 3.9+ and NumPy. Add `[pyg]` for PyTorch Geometric export.
@@ -32,7 +36,7 @@ g.save("case.npz")
 ```
 
 Cells are nodes, faces are edges. `x` holds position, cell size and boundary-patch tags; `y` holds the fields.
-Every column is named.
+Every column is named. Works in 2D and 3D.
 
 ## FNO grid
 
@@ -47,6 +51,10 @@ x, y = gs.to_torch()           # (4, 256, 128) inputs, (3, 256, 128) targets
 
 Inputs are a fluid mask, signed distance to the walls, and coordinates. Values never cross solid bodies.
 `gs.sample(prediction, points)` maps a grid prediction back onto the mesh. 2D meshes only.
+
+## Limits
+
+Decomposed cases must be reconstructed first. Tested on OpenFOAM 10; other versions use the same file formats but haven't been tested yet. [Issues](https://github.com/meshram1/foam2ml/issues) are welcome, especially for cases it can't read.
 
 ## License
 

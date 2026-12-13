@@ -1,3 +1,4 @@
+import os
 import shutil
 from pathlib import Path
 
@@ -17,4 +18,12 @@ def cavity_dir() -> Path:
 
 
 def openfoam_available() -> bool:
-    return shutil.which("postProcess") is not None and shutil.which("blockMesh") is not None
+    """True only in a sourced OpenFOAM environment; binaries alone on PATH are not enough to run them."""
+    return bool(os.environ.get("WM_PROJECT_DIR")) and shutil.which("postProcess") is not None \
+        and shutil.which("blockMesh") is not None
+
+
+@pytest.fixture
+def cavity_binary_dir() -> Path:
+    """The same cavity case, converted by OpenFOAM's foamFormatConvert to writeFormat binary."""
+    return DATA / "cavity_binary"

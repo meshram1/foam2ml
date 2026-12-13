@@ -1,3 +1,5 @@
+import os
+import re
 import shutil
 import subprocess
 
@@ -55,7 +57,7 @@ def test_case_fields(cavity_dir):
 
 # ---- live comparison against OpenFOAM on harder meshes (skipped without OpenFOAM) -----------
 
-TUTORIALS = "/opt/openfoam10/tutorials/incompressible/simpleFoam"
+TUTORIALS = f"{os.environ.get('FOAM_TUTORIALS', '/opt/openfoam10/tutorials')}/incompressible/simpleFoam"
 
 
 def _run(cmd, cwd):
@@ -86,3 +88,55 @@ def test_geometry_matches_openfoam_live(tmp_path, tutorial, needs_blockmesh):
     scale = np.ptp(mesh.points, axis=0).max()
     np.testing.assert_allclose(mesh.cell_centres, C, rtol=0, atol=1e-12 * scale)
     np.testing.assert_allclose(mesh.cell_volumes, V, rtol=1e-9)
+
+
+def _set_write_options(case_dir, **options):
+    """Replace (or add) top-level controlDict entries such as writeFormat."""
+    cd = case_dir / "system" / "controlDict"
+    text = cd.read_text()
+    for key, value in options.items():
+        text, n = re.subn(rf"^{key}\s+[^;]*;", f"{key} {value};", text, flags=re.M)
+        if not n:
+            text += f"\n{key} {value};\n"
+    cd.write_text(text)
+
+
+@pytest.mark.skipif(not openfoam_available(), reason="OpenFOAM not installed")
+@pytest.mark.parametrize("write_format,compression,suffix", [("binary", "off", ""), ("ascii", "on", ".gz")])
+def test_write_formats_from_openfoam_live(tmp_path, write_format, compression, suffix):
+    """A case OpenFOAM itself solved and rewrote. (OpenFOAM refuses compressed binary, so that
+    combination is only covered by test_gzip_is_transparent.)"""
+    src = f"{TUTORIALS}/pitzDaily"
+    if not shutil.os.path.isdir(src):
+        pytest.skip(f"{src} not found")
+    case_dir = tmp_path / "pitzDaily"
+    shutil.copytree(src, case_dir)
+    _set_write_options(case_dir, writeFormat=write_format, writeCompression=compression, writePrecision=17,
+                       endTime=2, writeInterval=2)
+    _run(["blockMesh"], case_dir)
+    _run(["simpleFoam"], case_dir)
+    _run(["foamFormatConvert", "-constant", "-latestTime"], case_dir)
+    _run(["postProcess", "-func", "writeCellCentres", "-latestTime"], case_dir)
+    assert (case_dir / "constant" / "polyMesh" / f"points{suffix}").is_file()
+    assert (case_dir / "2" / f"U{suffix}").is_file()
+
+    case = Case(case_dir)
+    assert "U" in case.field_names()
+    assert case.field("U").shape == (case.mesh.n_cells, 3)
+    np.testing.assert_allclose(case.mesh.cell_centres, case.field("C"), rtol=0, atol=1e-12)
+
+
+def test_warped_face_uses_projected_area_weights():
+    """Hand-checked against OpenFOAM's primitiveMeshFaceCentresAndAreas on a non-planar quad."""
+    pts = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0.5], [0, 1, 0.0]], dtype=float)
+    mesh = Mesh(points=pts, face_offsets=np.array([0, 4]), face_points=np.arange(4),
+                owner=np.array([0]), neighbour=np.empty(0, dtype=np.int64), patches=[])
+    avg = pts.mean(axis=0)
+    nxt = np.roll(pts, -1, axis=0)
+    n = np.cross(nxt - pts, avg - pts)
+    unit = n.sum(axis=0) / np.linalg.norm(n.sum(axis=0))
+    weights = n @ unit
+    expected = (weights[:, None] * (pts + nxt + avg)).sum(axis=0) / (3 * weights.sum())
+    magnitude_weighted = (np.linalg.norm(n, axis=1)[:, None] * (pts + nxt + avg)).sum(axis=0) / (3 * np.linalg.norm(n, axis=1).sum())
+    np.testing.assert_allclose(mesh.face_centres[0], expected, rtol=1e-14)
+    assert np.abs(expected - magnitude_weighted).max() > 1e-4      # the test would catch the old weighting

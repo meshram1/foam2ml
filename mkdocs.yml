@@ -1,0 +1,28 @@
+site_name: foam2ml
+site_description: Turn OpenFOAM cases into machine-learning-ready graphs and grids
+site_url: https://meshram1.github.io/foam2ml/
+repo_url: https://github.com/meshram1/foam2ml
+repo_name: meshram1/foam2ml
+theme:
+  name: material
+  features: [content.code.copy]
+nav:
+  - Home: index.md
+  - Reading cases: reading.md
+  - Graphs for GNNs: graphs.md
+  - Grids for FNOs: grids.md
+  - Validation: validation.md
+  - API reference: api.md
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            show_source: false
+            members_order: source
+markdown_extensions:
+  - admonition
+  - pymdownx.superfences
+  - tables

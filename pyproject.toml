@@ -14,9 +14,14 @@ requires-python = ">=3.9"
 dependencies = ["numpy>=1.23"]
 keywords = ["openfoam", "cfd", "machine-learning", "graph-neural-networks", "neural-operators", "surrogate-models"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Physics",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
@@ -24,9 +29,14 @@ classifiers = [
 [project.optional-dependencies]
 pyg = ["torch", "torch_geometric"]
 dev = ["pytest>=7"]
+docs = ["mkdocs<2", "mkdocs-material", "mkdocstrings[python]", "pymdown-extensions<11"]
 
 [project.urls]
+Homepage = "https://github.com/meshram1/foam2ml"
+Documentation = "https://meshram1.github.io/foam2ml/"
 Repository = "https://github.com/meshram1/foam2ml"
+Issues = "https://github.com/meshram1/foam2ml/issues"
+Changelog = "https://github.com/meshram1/foam2ml/blob/main/CHANGELOG.md"
 
 [tool.hatch.version]
 path = "src/foam2ml/__init__.py"
@@ -35,7 +45,7 @@ path = "src/foam2ml/__init__.py"
 packages = ["src/foam2ml"]
 
 [tool.hatch.build.targets.sdist]
-exclude = ["tests/data"]
+exclude = ["tests/data", "examples", "docs", ".github", "mkdocs.yml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
