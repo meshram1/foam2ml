@@ -8,6 +8,8 @@ Fixes to `Case.field()`, which also affect `to_graph` and `to_grid`:
 - Face and point fields such as `phi` now raise a clear error. They gave a meaningless array or ran out of memory.
 - A uniform vector on a mesh with exactly 3 cells now has shape `(3, 3)`.
 
+The `pyg` extra now needs PyTorch older than 2.16, because PyTorch Geometric 2.8.1 fails to import with 2.16.
+
 ## 0.1.0
 
 First release.
