@@ -7,7 +7,11 @@ from pathlib import Path
 import numpy as np
 
 from .mesh import Mesh
-from .parsing import FieldData, read_field
+from .parsing import FieldData, FoamFormatError, read_field
+
+# components per cell value, by OpenFOAM field class
+_WIDTH = {"volScalarField": 1, "volVectorField": 3, "volSphericalTensorField": 1,
+          "volSymmTensorField": 6, "volTensorField": 9}
 
 
 def _as_time(name: str) -> float | None:
@@ -62,17 +66,27 @@ class Case:
     def field(self, name: str, time: str | None = None) -> np.ndarray:
         """Cell values of a field as an array: (n_cells,) for scalars, (n_cells, 3) for vectors.
 
-        A uniform internalField is expanded to one value per cell.
+        A uniform internalField is expanded to one value per cell. Raises FoamFormatError if the number of
+        values or components does not match the mesh and the field class.
         """
-        data = self.read(name, time).internal
+        fd = self.read(name, time)
+        if fd.field_class.startswith(("surface", "point")):
+            raise FoamFormatError(f"field '{name}' is a {fd.field_class}, with values on faces or points, not cells; "
+                                  f"use Case.read('{name}') for its raw values")
         n = self.mesh.n_cells
-        if np.isscalar(data):
-            return np.full(n, data, dtype=np.float64)
-        data = np.asarray(data, dtype=np.float64)
-        if data.ndim == 1 and data.size != n:     # a uniform vector such as (1 0 0)
-            return np.tile(data, (n, 1))
-        if len(data) != n:
-            raise ValueError(f"field '{name}' has {len(data)} values for {n} cells")
+        data = np.asarray(fd.internal, dtype=np.float64)
+        width = _WIDTH.get(fd.field_class)
+        if width is None:                         # not a vol*Field: take the width from the values
+            width = data.shape[1] if data.ndim == 2 else (data.size if fd.internal_uniform else 1)
+        if fd.internal_uniform:
+            if data.size != width:
+                raise FoamFormatError(f"field '{name}' ({fd.field_class}) has a uniform value of {data.size} "
+                                      f"components, expected {width}")
+            return np.full(n, float(data.ravel()[0])) if width == 1 else np.tile(data.ravel(), (n, 1))
+        got = data.shape[1] if data.ndim == 2 else 1
+        if len(data) != n or got != width:
+            raise FoamFormatError(f"field '{name}' ({fd.field_class}) has {len(data)} values of {got} components "
+                                  f"for {n} cells; expected {n} values of {width}")
         return data
 
     def __repr__(self) -> str:

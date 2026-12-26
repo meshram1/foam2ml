@@ -13,6 +13,7 @@ p = case.field("p", "0.1")    # (n_cells,), a chosen time
 ```
 
 A uniform `internalField` is expanded to one value per cell, so `field()` always returns per-cell arrays.
+Face fields such as `phi` raise an error; `case.read("phi").internal` gives their raw values.
 
 ## File formats
 

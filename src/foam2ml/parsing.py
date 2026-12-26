@@ -285,6 +285,7 @@ class FieldData:
     field_class: str
     internal: float | np.ndarray
     boundary: dict[str, dict]
+    internal_uniform: bool = False   # True when the file says "internalField uniform ..."
 
 
 def read_field(path: str | Path) -> FieldData:
@@ -301,7 +302,8 @@ def read_field(path: str | Path) -> FieldData:
     if not m:
         raise FoamFormatError(f"{path}: no internalField")
     end = body.index(";", m.end())
-    internal = _parse_value(body[m.end():end], path, "internalField", blocks)
+    internal_text = body[m.end():end]
+    internal = _parse_value(internal_text, path, "internalField", blocks)
 
     boundary = {}
     bm = re.search(r"boundaryField\s*\{", body)
@@ -316,4 +318,5 @@ def read_field(path: str | Path) -> FieldData:
                     pass
             boundary[name.strip('"')] = entry
     return FieldData(name=header.get("object", path.name), field_class=header.get("class", ""),
-                     internal=internal, boundary=boundary)
+                     internal=internal, boundary=boundary,
+                     internal_uniform=internal_text.lstrip().startswith("uniform"))

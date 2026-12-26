@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1
+
+Fixes to `Case.field()`, which also affect `to_graph` and `to_grid`:
+
+- A field with the wrong number of values now raises `FoamFormatError`. Some were silently repeated for every cell.
+- Face and point fields such as `phi` now raise a clear error. They gave a meaningless array or ran out of memory.
+- A uniform vector on a mesh with exactly 3 cells now has shape `(3, 3)`.
+
 ## 0.1.0
 
 First release.

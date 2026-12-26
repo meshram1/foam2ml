@@ -6,7 +6,7 @@ import subprocess
 import numpy as np
 import pytest
 
-from foam2ml import Case, Mesh
+from foam2ml import Case, FoamFormatError, Mesh
 from foam2ml.parsing import read_field
 
 from .conftest import openfoam_available
@@ -140,3 +140,46 @@ def test_warped_face_uses_projected_area_weights():
     magnitude_weighted = (np.linalg.norm(n, axis=1)[:, None] * (pts + nxt + avg)).sum(axis=0) / (3 * np.linalg.norm(n, axis=1).sum())
     np.testing.assert_allclose(mesh.face_centres[0], expected, rtol=1e-14)
     assert np.abs(expected - magnitude_weighted).max() > 1e-4      # the test would catch the old weighting
+
+
+# ---- field shapes follow the field class, not the number of values ---------------------------
+
+def _case_with_field(tmp_path, cavity_dir, cls, internal):
+    import shutil
+    case = tmp_path / "case"
+    shutil.copytree(cavity_dir, case)
+    (case / "0.5" / "T").write_text(f"FoamFile {{ format ascii; class {cls}; object T; }}\n"
+                                    f"internalField {internal};\nboundaryField\n{{\n}}\n")
+    return Case(case)
+
+
+def test_too_few_values_is_an_error(tmp_path, cavity_dir):
+    case = _case_with_field(tmp_path, cavity_dir, "volScalarField", "nonuniform List<scalar> 2(1 2)")
+    with pytest.raises(FoamFormatError, match="2 values"):
+        case.field("T")
+
+
+def test_vector_values_in_a_scalar_field_is_an_error(tmp_path, cavity_dir):
+    case = _case_with_field(tmp_path, cavity_dir, "volScalarField", "uniform (1 0 0)")
+    with pytest.raises(FoamFormatError, match="expected 1"):
+        case.field("T")
+
+
+def test_uniform_vector_on_a_three_cell_mesh(tmp_path, cavity_dir):
+    case = _case_with_field(tmp_path, cavity_dir, "volVectorField", "uniform (1 2 3)")
+    case.mesh.__dict__["n_cells"] = 3                       # the cell count that used to be ambiguous
+    np.testing.assert_array_equal(case.field("T"), [[1, 2, 3]] * 3)
+
+
+def test_uniform_tensor_and_scalar_expand(tmp_path, cavity_dir):
+    case = _case_with_field(tmp_path, cavity_dir, "volSymmTensorField", "uniform (1 0 0 1 0 1)")
+    assert case.field("T").shape == (400, 6)
+    case = _case_with_field(tmp_path / "s", cavity_dir, "volScalarField", "uniform 2.5")
+    np.testing.assert_array_equal(case.field("T"), np.full(400, 2.5))
+
+
+def test_face_field_is_not_returned_as_a_cell_field(tmp_path, cavity_dir):
+    case = _case_with_field(tmp_path, cavity_dir, "surfaceScalarField", "nonuniform List<scalar> 3(1 2 3)")
+    with pytest.raises(FoamFormatError, match="faces or points"):
+        case.field("T")
+    assert case.read("T").internal.shape == (3,)              # the raw values are still readable
