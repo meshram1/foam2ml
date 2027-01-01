@@ -52,6 +52,15 @@ x, y = gs.to_torch()           # (4, 256, 128) inputs, (3, 256, 128) targets
 Inputs are a fluid mask, signed distance to the walls, and coordinates. Values never cross solid bodies.
 `gs.sample(prediction, points)` maps a grid prediction back onto the mesh. 2D meshes only.
 
+## Benchmarks
+
+Compared with converting the case by `foamToVTK` and loading it with NVIDIA's [PhysicsNeMo-Curator](https://github.com/NVIDIA/physicsnemo-curator):
+
+- **Speed:** 2-4x faster from OpenFOAM case to graph on 3D hex meshes of 125,000 to 2 million cells.
+- **Accuracy of a trained model:** on 10 airfoil shapes not seen in training, the same MeshGraphNet had 15-33% lower error with foam2ml's graphs (3 seeds). A wall tag added to the other graph by hand gives most of the surface-pressure gain, but little of the velocity gain.
+
+Tables, method and limits are on the [benchmarks page](https://meshram1.github.io/foam2ml/benchmarks/).
+
 ## Limits
 
 Decomposed cases must be reconstructed first. Tested on OpenFOAM 10; other versions use the same file formats but haven't been tested yet. [Issues](https://github.com/meshram1/foam2ml/issues) are welcome, especially for cases it can't read.

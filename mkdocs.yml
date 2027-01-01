@@ -12,6 +12,7 @@ nav:
   - Graphs for GNNs: graphs.md
   - Grids for FNOs: grids.md
   - Validation: validation.md
+  - Benchmarks: benchmarks.md
   - API reference: api.md
 plugins:
   - search
